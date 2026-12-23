@@ -1,0 +1,203 @@
+// Moto Heart — production data model (PostgreSQL).
+// The showcase runs on the in-memory store in src/lib/store.ts so it needs
+// zero infrastructure; this schema is the deploy-time source of truth and
+// mirrors those entities 1:1.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String    @id @default(uuid())
+  email        String    @unique
+  passwordHash String
+  displayName  String
+  bio          String    @default("")
+  bikeModel    String?
+  fcmToken     String?
+  createdAt    DateTime  @default(now())
+
+  posts         Post[]
+  comments      Comment[]
+  likes         PostLike[]
+  ownedGroups   Group[]       @relation("GroupOwner")
+  groupMembers  GroupMember[]
+  listings      Listing[]
+  races         Race[]        @relation("RaceOrganizer")
+  raceEntries   RaceEntry[]
+  positions     PositionUpdate[]
+  trips         Trip[]
+  messages      ChatMessage[]
+  notifications Notification[]
+}
+
+model Post {
+  id        String    @id @default(uuid())
+  author    User      @relation(fields: [authorId], references: [id])
+  authorId  String
+  group     Group?    @relation(fields: [groupId], references: [id])
+  groupId   String?
+  body      String
+  imageUrl  String?
+  createdAt DateTime  @default(now())
+  comments  Comment[]
+  likes     PostLike[]
+
+  @@index([groupId, createdAt])
+}
+
+model Comment {
+  id        String   @id @default(uuid())
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  postId    String
+  author    User     @relation(fields: [authorId], references: [id])
+  authorId  String
+  body      String
+  createdAt DateTime @default(now())
+}
+
+model PostLike {
+  post   Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
+  postId String
+  user   User   @relation(fields: [userId], references: [id])
+  userId String
+
+  @@id([postId, userId])
+}
+
+model Group {
+  id          String        @id @default(uuid())
+  name        String
+  description String        @default("")
+  owner       User          @relation("GroupOwner", fields: [ownerId], references: [id])
+  ownerId     String
+  createdAt   DateTime      @default(now())
+  members     GroupMember[]
+  posts       Post[]
+  messages    ChatMessage[]
+}
+
+model GroupMember {
+  group   Group  @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  groupId String
+  user    User   @relation(fields: [userId], references: [id])
+  userId  String
+
+  @@id([groupId, userId])
+}
+
+enum ListingStatus {
+  active
+  sold
+  removed
+}
+
+model Listing {
+  id          String        @id @default(uuid())
+  seller      User          @relation(fields: [sellerId], references: [id])
+  sellerId    String
+  title       String
+  description String        @default("")
+  priceCents  Int
+  currency    String        @default("USD")
+  category    String
+  condition   String        @default("used")
+  status      ListingStatus @default(active)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([status, category, priceCents])
+}
+
+enum RaceStatus {
+  scheduled
+  live
+  finished
+}
+
+model Race {
+  id          String           @id @default(uuid())
+  name        String
+  organizer   User             @relation("RaceOrganizer", fields: [organizerId], references: [id])
+  organizerId String
+  status      RaceStatus       @default(scheduled)
+  startsAt    DateTime
+  createdAt   DateTime         @default(now())
+  entries     RaceEntry[]
+  positions   PositionUpdate[]
+}
+
+model RaceEntry {
+  race   Race   @relation(fields: [raceId], references: [id], onDelete: Cascade)
+  raceId String
+  user   User   @relation(fields: [userId], references: [id])
+  userId String
+
+  @@id([raceId, userId])
+}
+
+model PositionUpdate {
+  id         String   @id @default(uuid())
+  race       Race     @relation(fields: [raceId], references: [id], onDelete: Cascade)
+  raceId     String
+  user       User     @relation(fields: [userId], references: [id])
+  userId     String
+  lat        Float
+  lng        Float
+  elevationM Float
+  distanceM  Float
+  recordedAt DateTime @default(now())
+
+  @@index([raceId, userId, recordedAt])
+}
+
+model Trip {
+  id        String       @id @default(uuid())
+  user      User         @relation(fields: [userId], references: [id])
+  userId    String
+  title     String
+  createdAt DateTime     @default(now())
+  points    RoutePoint[]
+}
+
+model RoutePoint {
+  id         String   @id @default(uuid())
+  trip       Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  tripId     String
+  lat        Float
+  lng        Float
+  elevationM Float    @default(0)
+  recordedAt DateTime
+
+  @@index([tripId, recordedAt])
+}
+
+model ChatMessage {
+  id        String   @id @default(uuid())
+  group     Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  groupId   String
+  author    User     @relation(fields: [authorId], references: [id])
+  authorId  String
+  body      String
+  createdAt DateTime @default(now())
+
+  @@index([groupId, createdAt])
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  user      User     @relation(fields: [userId], references: [id])
+  userId    String
+  type      String
+  title     String
+  body      String
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, read, createdAt])
+}
